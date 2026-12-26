@@ -42,3 +42,14 @@ yarn-error.log*
 next-env.d.ts
 .fallow/*
 !.fallow/dupes-baseline.json
+
+# editor, deploy, and secret artifacts
+.nvimlog
+vercel-output.tgz
+deployment.log
+deployment-url.txt
+deployment.json
+health.json
+*.key
+*.p12
+*.pfx

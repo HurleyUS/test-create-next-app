@@ -15,6 +15,12 @@ const projectHost = `${projectSlug}.localhost`;
 
 const nextConfig: NextConfig = {
   reactCompiler: process.env.REACT_COMPILER !== "false",
+  typescript: {
+    ignoreBuildErrors: process.env.NEXT_SKIP_BUILD_TYPECHECK === "1",
+  },
+  experimental: {
+    turbopackFileSystemCacheForBuild: true,
+  },
   images: {
     remotePatterns: [
       {
