@@ -44,33 +44,63 @@ mock.module("next/navigation", () => ({
 
 describe("public app surface", () => {
   test("exports route metadata and app pages", async () => {
-    const chatRoute = await import("@/app/api/chat/route");
-    const billingPage = await import("@/app/billing/page");
-    const cartPage = await import("@/app/cart/page");
-    const checkoutPage = await import("@/app/checkout/page");
-    const componentsPage = await import("@/app/components/components-page");
-    const dashboardPage = await import("@/app/dashboard/page");
-    const elementsPage = await import("@/app/elements/page");
-    const errorPage = await import("@/app/error");
-    const globalErrorPage = await import("@/app/global-error");
-    const knowledgeBasePage = await import("@/app/knowledge-base/page");
-    const layout = await import("@/app/layout");
-    const manifest = await import("@/app/manifest");
-    const notFoundPage = await import("@/app/not-found");
-    const orderCompletePage = await import("@/app/order-complete/page");
-    const orderHistoryPage = await import("@/app/order-history/page");
-    const homePage = await import("@/app/page");
-    const privacyPage = await import("@/app/privacy/page");
-    const profilePage = await import("@/app/profile/page");
-    const robots = await import("@/app/robots");
-    const tailwindCssPage = await import("@/app/tailwindcss/page");
-    const tailwindCssSsrPage = await import("@/app/tailwindcss-ssr/page");
-    const termsPage = await import("@/app/terms/page");
-    const uiKitPage = await import("@/app/ui-kit/page");
-    const openRouterChat = await import("@/lib/openrouter-chat");
+    const [
+      chatRoute,
+      healthRoute,
+      billingPage,
+      cartPage,
+      checkoutPage,
+      componentsPage,
+      dashboardPage,
+      elementsPage,
+      errorPage,
+      globalErrorPage,
+      knowledgeBasePage,
+      layout,
+      manifest,
+      notFoundPage,
+      orderCompletePage,
+      orderHistoryPage,
+      homePage,
+      privacyPage,
+      profilePage,
+      robots,
+      tailwindCssPage,
+      tailwindCssSsrPage,
+      termsPage,
+      uiKitPage,
+      openRouterChat,
+    ] = await Promise.all([
+      import("@/app/api/chat/route"),
+      import("@/app/api/health/route"),
+      import("@/app/billing/page"),
+      import("@/app/cart/page"),
+      import("@/app/checkout/page"),
+      import("@/app/components/components-page"),
+      import("@/app/dashboard/page"),
+      import("@/app/elements/page"),
+      import("@/app/error"),
+      import("@/app/global-error"),
+      import("@/app/knowledge-base/page"),
+      import("@/app/layout"),
+      import("@/app/manifest"),
+      import("@/app/not-found"),
+      import("@/app/order-complete/page"),
+      import("@/app/order-history/page"),
+      import("@/app/page"),
+      import("@/app/privacy/page"),
+      import("@/app/profile/page"),
+      import("@/app/robots"),
+      import("@/app/tailwindcss/page"),
+      import("@/app/tailwindcss-ssr/page"),
+      import("@/app/terms/page"),
+      import("@/app/ui-kit/page"),
+      import("@/lib/openrouter-chat"),
+    ]);
 
     expect(chatRoute.maxDuration).toBe(60);
     expect(chatRoute.POST).toBe(openRouterChat.handleAccessibilityChatPost);
+    expect(typeof healthRoute.GET).toBe("function");
     expect(layout.metadata).toBeDefined();
     expect(privacyPage.metadata).toBeDefined();
     expect(termsPage.metadata).toBeDefined();
@@ -107,27 +137,51 @@ describe("public app surface", () => {
   });
 
   test("exports shared component and library surfaces", async () => {
-    const accessibility = await import("@/components/accessibility");
-    const backToTop = await import("@/components/accessibility/back-to-top");
-    const indicator = await import("@/components/accessibility/indicator");
-    const colorScheme = await import("@/components/color-scheme");
-    const dateYearInline = await import("@/components/date-year-inline");
-    const link = await import("@/components/link");
-    const logo = await import("@/components/logo");
-    const ctaSection = await import("@/components/marketing/cta-section");
-    const hero = await import("@/components/marketing/hero");
-    const heroSlider = await import("@/components/marketing/hero-slider");
-    const liveChat = await import("@/components/marketing/live-chat");
-    const logoCarousel = await import("@/components/marketing/logo-carousel");
-    const pricingTable = await import("@/components/marketing/pricing-table");
-    const productGrid = await import("@/components/marketing/product-grid");
-    const serviceGrid = await import("@/components/marketing/service-grid");
-    const sinkDemos = await import("@/components/sink-demos");
-    const tokenMatrix = await import("@/components/tailwindcss/token-matrix");
-    const useMobile = await import("@/hooks/use-mobile");
-    const prompt = await import("@/lib/accessibility-chat-system-prompt");
-    const resolveModel = await import("@/lib/openrouter-resolve-model");
-    const projectModule = await import("@/project");
+    const [
+      accessibility,
+      backToTop,
+      indicator,
+      colorScheme,
+      dateYearInline,
+      link,
+      logo,
+      ctaSection,
+      hero,
+      heroSlider,
+      liveChat,
+      logoCarousel,
+      pricingTable,
+      productGrid,
+      serviceGrid,
+      sinkDemos,
+      tokenMatrix,
+      useMobile,
+      prompt,
+      resolveModel,
+      projectModule,
+    ] = await Promise.all([
+      import("@/components/accessibility"),
+      import("@/components/accessibility/back-to-top"),
+      import("@/components/accessibility/indicator"),
+      import("@/components/color-scheme"),
+      import("@/components/date-year-inline"),
+      import("@/components/link"),
+      import("@/components/logo"),
+      import("@/components/marketing/cta-section"),
+      import("@/components/marketing/hero"),
+      import("@/components/marketing/hero-slider"),
+      import("@/components/marketing/live-chat"),
+      import("@/components/marketing/logo-carousel"),
+      import("@/components/marketing/pricing-table"),
+      import("@/components/marketing/product-grid"),
+      import("@/components/marketing/service-grid"),
+      import("@/components/sink-demos"),
+      import("@/components/tailwindcss/token-matrix"),
+      import("@/hooks/use-mobile"),
+      import("@/lib/accessibility-chat-system-prompt"),
+      import("@/lib/openrouter-resolve-model"),
+      import("@/project"),
+    ]);
 
     const components = [
       accessibility.default,
