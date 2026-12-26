@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
+/** Lightweight JSDoc coverage checker for exported TypeScript symbols. */
 import { existsSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
-import ts from "typescript";
+import { join } from "node:path";
 
 const root = process.cwd();
 const configPath = join(root, "docstring-coverage.config.json");
@@ -12,23 +12,21 @@ const config = existsSync(configPath)
       exclude: ["**/*.test.ts", "**/*.test.tsx", "**/*.d.ts"],
       threshold: 100,
     };
-const rows = [];
+
+const EXPORT_DECL_RE =
+  /^export\s+(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(function\*?|class|interface|type|enum|const|let|var)\b/;
 
 if (process.env.NODE_ENV !== "test") {
-  const files = ts.sys
-    .readDirectory(
-      root,
-      [".ts", ".tsx"],
-      config.exclude ?? [],
-      config.include ?? ["**/*.ts", "**/*.tsx"],
-    )
-    .filter((file) => !file.includes("/node_modules/") && !file.includes("/.next/"));
+  runCli();
+}
 
-  for (const file of files) {
-    const sourceText = readFileSync(file, "utf8");
-    const sourceFile = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true);
-    const scanner = createScanner(sourceFile, sourceText);
-    ts.forEachChild(sourceFile, scanner);
+function runCli() {
+  const files = collectFiles(root, config);
+  const rows = [];
+
+  for (const relPath of files) {
+    const sourceText = readFileSync(join(root, relPath), "utf8");
+    scanSource(relPath, sourceText, config.excludeNames ?? [], rows);
   }
 
   const covered = rows.filter((row) => row.hasDoc).length;
@@ -51,54 +49,144 @@ if (process.env.NODE_ENV !== "test") {
   }
 }
 
-function createScanner(sourceFile, sourceText) {
-  return function scan(node) {
-    if (isDocumentableExport(node) && !isExcludedName(node)) {
-      rows.push({
-        file: relative(root, sourceFile.fileName),
-        line: sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1,
-        name: getExportName(node),
-        hasDoc: hasJsDoc(node, sourceText),
-      });
+function collectFiles(baseDir, cfg) {
+  const includeGlobs = (cfg.include ?? ["**/*.ts", "**/*.tsx"]).map((p) => new Bun.Glob(p));
+  const excludeGlobs = (cfg.exclude ?? []).map((p) => new Bun.Glob(p));
+  const matched = new Set();
+
+  for (const glob of includeGlobs) {
+    for (const rel of glob.scanSync({ cwd: baseDir, onlyFiles: true })) {
+      if (isIncludedPath(rel, excludeGlobs)) matched.add(rel);
     }
-    ts.forEachChild(node, scan);
-  };
-}
-
-function isDocumentableExport(node) {
-  if (!hasExportModifier(node)) return false;
-  return (
-    ts.isFunctionDeclaration(node) ||
-    ts.isClassDeclaration(node) ||
-    ts.isInterfaceDeclaration(node) ||
-    ts.isTypeAliasDeclaration(node) ||
-    ts.isEnumDeclaration(node) ||
-    ts.isVariableStatement(node)
-  );
-}
-
-function hasExportModifier(node) {
-  return Boolean(node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword));
-}
-
-function isExcludedName(node) {
-  const name = getExportName(node);
-  return (config.excludeNames ?? []).some((pattern) => matchesPattern(name, pattern));
-}
-
-function getExportName(node) {
-  if (ts.isVariableStatement(node)) {
-    return node.declarationList.declarations
-      .map((declaration) => declaration.name.getText())
-      .join(", ");
   }
-  if (node.name) return node.name.getText();
-  return "default";
+
+  return Array.from(matched).sort();
 }
 
-function hasJsDoc(node, sourceText) {
-  const ranges = ts.getLeadingCommentRanges(sourceText, node.getFullStart()) ?? [];
-  return ranges.some((range) => sourceText.slice(range.pos, range.end).startsWith("/**"));
+function isIncludedPath(rel, excludeGlobs) {
+  if (rel.startsWith("node_modules/") || rel.startsWith(".next/")) return false;
+  return !excludeGlobs.some((ex) => ex.match(rel));
+}
+
+function scanSource(relPath, text, excludeNames, rows) {
+  const state = { i: 0, line: 1, depth: 0, pendingJsDoc: false, lineStart: true };
+  while (state.i < text.length) {
+    stepScanner(state, relPath, text, excludeNames, rows);
+  }
+}
+
+function stepScanner(state, relPath, text, excludeNames, rows) {
+  const ch = text[state.i];
+  if (consumeWhitespace(state, ch)) return;
+  if (consumeComment(state, text, ch)) return;
+  if (consumeString(state, text, ch)) return;
+  if (consumeExport(state, relPath, text, excludeNames, rows)) return;
+  updateDepth(state, ch);
+  state.pendingJsDoc = false;
+  state.lineStart = false;
+  state.i += 1;
+}
+
+function consumeWhitespace(state, ch) {
+  if (ch === "\n") {
+    state.line += 1;
+    state.lineStart = true;
+    state.i += 1;
+    return true;
+  }
+  if (ch === " " || ch === "\t" || ch === "\r") {
+    state.i += 1;
+    return true;
+  }
+  return false;
+}
+
+function consumeComment(state, text, ch) {
+  if (ch !== "/") return false;
+  const next = text[state.i + 1];
+  if (next === "/") {
+    state.i = skipLineComment(text, state.i + 2);
+    return true;
+  }
+  if (next !== "*") return false;
+  const isJsDoc = text[state.i + 2] === "*" && text[state.i + 3] !== "/";
+  const end = skipBlockComment(text, state.i + 2);
+  state.line += countNewlines(text, state.i, end);
+  if (state.depth === 0 && isJsDoc) state.pendingJsDoc = true;
+  state.i = end;
+  return true;
+}
+
+function consumeString(state, text, ch) {
+  if (ch !== "'" && ch !== '"' && ch !== "`") return false;
+  const end = skipString(text, state.i, ch);
+  state.line += countNewlines(text, state.i, end);
+  state.pendingJsDoc = false;
+  state.lineStart = false;
+  state.i = end;
+  return true;
+}
+
+function consumeExport(state, relPath, text, excludeNames, rows) {
+  if (state.depth !== 0 || !state.lineStart) return false;
+  if (!text.startsWith("export", state.i)) return false;
+  const slice = text.slice(state.i);
+  const match = EXPORT_DECL_RE.exec(slice);
+  if (!match) return false;
+  const name = extractExportName(slice, match);
+  if (!isExcludedName(name, excludeNames)) {
+    rows.push({ file: relPath, line: state.line, name, hasDoc: state.pendingJsDoc });
+  }
+  state.pendingJsDoc = false;
+  state.lineStart = false;
+  state.i += match[0].length;
+  return true;
+}
+
+function updateDepth(state, ch) {
+  if (ch === "{") state.depth += 1;
+  else if (ch === "}" && state.depth > 0) state.depth -= 1;
+}
+
+function skipLineComment(text, idx) {
+  const nl = text.indexOf("\n", idx);
+  return nl === -1 ? text.length : nl;
+}
+
+function skipBlockComment(text, idx) {
+  const end = text.indexOf("*/", idx);
+  return end === -1 ? text.length : end + 2;
+}
+
+function skipString(text, start, quote) {
+  let i = start + 1;
+  while (i < text.length) {
+    if (text[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (text[i] === quote) return i + 1;
+    i += 1;
+  }
+  return text.length;
+}
+
+function countNewlines(text, start, end) {
+  let count = 0;
+  for (let i = start; i < end; i += 1) {
+    if (text[i] === "\n") count += 1;
+  }
+  return count;
+}
+
+function extractExportName(slice, match) {
+  const rest = slice.slice(match[0].length).trimStart();
+  const ident = /^([A-Za-z_$][A-Za-z0-9_$]*)/.exec(rest);
+  return ident ? ident[1] : "default";
+}
+
+function isExcludedName(name, excludeNames) {
+  return excludeNames.some((pattern) => matchesPattern(name, pattern));
 }
 
 function matchesPattern(value, pattern) {
