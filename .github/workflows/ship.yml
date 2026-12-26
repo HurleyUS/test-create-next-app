@@ -57,15 +57,15 @@ jobs:
         with:
           path: |
             ${{ github.workspace }}/.next/cache
-          key: ${{ runner.os }}-nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('**.[jt]s', '**.[jt]sx') }}
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('**/bun.lock') }}-${{ hashFiles('**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx', '**/*.css') }}
           restore-keys: |
-            ${{ runner.os }}-nextjs-${{ hashFiles('**/bun.lock') }}
+            ${{ runner.os }}-nextjs-${{ hashFiles('**/bun.lock') }}-
 
       - name: Install dependencies
         run: bun install --production --frozen-lockfile
 
       - name: Pull Vercel production environment
-        run: bunx --bun vercel pull --yes --environment="${{ github.event.inputs.environment || 'production' }}" --token="$VERCEL_TOKEN"
+        run: bunx vercel pull --yes --environment="${{ github.event.inputs.environment || 'production' }}" --token="$VERCEL_TOKEN"
 
       - name: Build Vercel output
         env:
@@ -73,18 +73,16 @@ jobs:
           CONVEX_DEPLOYMENT: ${{ secrets.CONVEX_DEPLOYMENT }}
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: |
-          export GZ_OPT="-9"
           if [ -n "${CONVEX_DEPLOYMENT:-}" ] && [ -n "${CONVEX_DEPLOY_KEY:-}" ]; then
-            bunx convex deploy --yes --cmd 'bunx --bun vercel build --prod --token="$VERCEL_TOKEN"'
+            bunx convex deploy --yes --cmd 'bunx vercel build --prod --token="$VERCEL_TOKEN"'
           else
             unset CONVEX_DEPLOYMENT CONVEX_DEPLOY_KEY
-            bunx --bun vercel build --prod --token="$VERCEL_TOKEN"
+            bunx vercel build --prod --token="$VERCEL_TOKEN"
           fi
 
       - name: Archive Vercel output
         run: |
-          export GZ_OPT="-9"
-          tar -czf vercel-output.tgz .vercel/output
+          GZIP=-1 tar -czf vercel-output.tgz .vercel/output
 
       - name: Upload Vercel output artifact
         uses: actions/upload-artifact@v4
@@ -114,12 +112,12 @@ jobs:
           if ! curl --fail --show-error --silent --location --max-time 20 "$deployment_url" > /dev/null; then
             page_status="blocked-or-unavailable"
           fi
-          if ! curl --show-error --silent --location --max-time 20 "$deployment_url/api/health" > health.json; then
+          if ! curl --fail --show-error --silent --location --max-time 20 "$deployment_url/api/health" > health.json; then
             printf '{"ok":false,"env":{"missing":["health request failed"],"optionalMissing":[]}}' > health.json
           fi
           {
             echo "- Deployment status: $(node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync("deployment.json", "utf8")); console.log(d.readyState ?? d.state ?? "unknown")')"
             echo "- Deployment page: $deployment_url"
             echo "- Deployment page check: $page_status"
-            echo "- Health payload: $(node -e 'const fs=require("fs"); const h=JSON.parse(fs.readFileSync("health.json", "utf8")); console.log(JSON.stringify({ ok: h.ok, missing: h.env?.missing ?? [], optionalMissing: h.env?.optionalMissing ?? [] }))')"
+            echo "- Health payload: $(node -e 'const fs=require("fs"); try { const h=JSON.parse(fs.readFileSync("health.json", "utf8")); console.log(JSON.stringify({ ok: h.ok, missing: h.env?.missing ?? [], optionalMissing: h.env?.optionalMissing ?? [] })); } catch { console.log(JSON.stringify({ ok: false, missing: ["non-json health response"], optionalMissing: [] })); }')"
           } >> "$GITHUB_STEP_SUMMARY"
