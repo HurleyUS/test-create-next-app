@@ -18,15 +18,17 @@ import { cn } from "@/lib/utils";
 export default function LiveChat({
   className,
   apiConfigured = true,
+  defaultOpen = false,
 }: {
   className?: string;
   apiConfigured?: boolean;
+  defaultOpen?: boolean;
 }) {
   const chat = useLiveChatPanelState({ apiConfigured });
 
   return (
     <div className={cn("fixed right-6 bottom-6 z-50", className)}>
-      <Sheet>
+      <Sheet defaultOpen={defaultOpen}>
         <LiveChatTrigger />
         <LiveChatContent>
           <LiveChatHeader apiConfigured={apiConfigured} />
